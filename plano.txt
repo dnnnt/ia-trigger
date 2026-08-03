@@ -1,0 +1,91 @@
+ARQUITETURA E DESENVOLVIMENTO DE SISTEMA DE ASSISTÊNCIA POR VISÃO COMPUTACIONAL E IA
+
+1. ARQUITETURA DO SISTEMA
+
+O sistema é dividido em 4 módulos principais, operando em um ciclo contínuo (pipeline):
+[ Captura de Tela ] -> [ Detecção por IA (YOLO) ] -> [ Cálculo de Vetor ] -> [ Emulação de Mouse ]
+
+
+2. ETAPAS DE DESENVOLVIMENTO
+
+ETAPA 1: CAPTURA DE TELA EM ALTA VELOCIDADE (FRAME CAPTURE)
+- Objetivo: Capturar o jogo a 60-144+ FPS com latência abaixo de 5ms.
+- Tecnologias recomendadas:
+  * C++ ou Python.
+  * APIs: Windows Graphics Capture API ou DXGI Desktop Duplication API.
+  * Python: bibliotecas 'dxcam' ou 'mss'.
+- Otimização ROI (Region of Interest): Capturar apenas uma região central (ex: 320x320 ou 416x416 pixels) ao redor da mira para reduzir o custo de processamento.
+
+ETAPA 2: TREINAMENTO DO MODELO DE IA (COMPUTER VISION)
+- Dataset: Gravação de gameplays e anotação (labeling) de caixas delimitadoras (bounding boxes) nas classes 'head' e 'body' usando ferramentas como LabelImg, CVAT ou Roboflow.
+- Arquitetura: YOLOv8n (Nano) ou YOLOv11n.
+- Otimização: Treinamento via PyTorch + CUDA e exportação do modelo (.pt) para TensorRT (.engine) ou ONNX para inferência em tempo real (< 4ms na GPU).
+
+ETAPA 3: LÓGICA DE CÁLCULO DE TRAJETÓRIA E MOVIMENTO
+- Cálculo das coordenadas do alvo: (x_alvo, y_alvo).
+- Centro da caixa de captura: (x_centro, y_centro).
+- Vetor de deslocamento:
+  Delta_X = x_alvo - x_centro
+  Delta_Y = y_alvo - y_centro
+- Suavização (Smoothing / PID Controller): Aplicação de fator de interpolação para evitar movimentos instantâneos robóticos e simular a aceleração/deslocamento humano.
+
+ETAPA 4: EMULAÇÃO DE ENTRADAS DE MOUSE (INPUT DEVICE)
+- Nível de Software: APIs nativas como SendInput / mouse_event do Windows API (Fácil implementação, porém facilmente interceptável por anti-cheats).
+- Nível de Hardware Externalizado: Microcontroladores (Arduino Leonardo, Raspberry Pi Pico) com suporte USB HID recebendo dados via Porta Serial (COM) e simulando um mouse físico real.
+
+
+3. EXEMPLO DE ESTRUTURA DE CÓDIGO (PYTHON CONCEITUAL)
+
+import cv2
+import dxcam
+from ultralytics import YOLO
+import numpy as np
+
+# 1. Inicializa o capturador de tela acelerado
+camera = dxcam.create(output_color="BGR")
+
+# 2. Carrega o modelo de IA otimizado
+model = YOLO("r6_detector.engine")  # Modelo exportado para TensorRT
+
+# Configuração da região de captura central (ex: 320x320 no centro da tela)
+REGION = (800, 380, 1120, 700) 
+CENTER_X = 160
+CENTER_Y = 160
+
+camera.start(region=REGION, target_fps=120)
+
+try:
+    while True:
+        frame = camera.get_latest_frame()
+        if frame is None:
+            continue
+
+        results = model.predict(frame, conf=0.5, verbose=False)[0]
+
+        for box in results.boxes:
+            x1, y1, x2, y2 = box.xyxy[0].cpu().numpy()
+            
+            target_x = int((x1 + x2) / 2)
+            target_y = int((y1 + y2) / 2)
+
+            delta_x = target_x - CENTER_X
+            delta_y = target_y - CENTER_Y
+
+            smooth_factor = 0.3
+            move_x = int(delta_x * smooth_factor)
+            move_y = int(delta_y * smooth_factor)
+
+            # send_mouse_move(move_x, move_y)
+            break
+
+finally:
+    camera.stop()
+
+
+4. STACK DE TECNOLOGIAS RECOMENDADA
+
+- Linguagem: C++ (Produção) / Python (Prototipagem)
+- Visão Computacional: OpenCV, CUDA, TensorRT
+- IA / Redes Neurais: YOLOv8 / YOLOv11 (Ultralytics), PyTorch
+- Captura de Tela: DXGI / Windows Graphics Capture API
+- Emulação de Input: Arduino HID / Interception Driver / Win32 API

@@ -1,0 +1,13 @@
+names:
+- enemy
+- head
+nc: 2
+roboflow:
+  license: Private
+  project: rumo-ao-champs
+  url: https://app.roboflow.com/felipe-gomes-j0qef/rumo-ao-champs/1
+  version: 1
+  workspace: felipe-gomes-j0qef
+test: ../test/images
+train: ../train/images
+val: ../valid/images
